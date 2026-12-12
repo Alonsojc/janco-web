@@ -121,24 +121,36 @@
     }
   }
 
-  if (dialog && form && slot && closeButton && typeof dialog.showModal === "function") {
-    document.addEventListener("click", (event) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest('a[href="#contacto"]') : null;
-      if (!link || dialog.open) return;
+  if (dialog && form && !form.hidden && slot && closeButton && typeof dialog.showModal === "function") {
+    function openDemo() {
+      if (dialog.open) return false;
       if (formPosition) restoreForm();
       formPosition = document.createComment("Posición original del formulario de contacto");
       form.before(formPosition);
       slot.append(form);
       try {
         dialog.showModal();
-        event.preventDefault();
       } catch {
         restoreForm();
+        return false;
       }
+      window.jancoAnalytics?.track("demo_open");
+      return true;
+    }
+
+    document.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest('a.btn[href="#contacto"]') : null;
+      if (link && openDemo()) event.preventDefault();
     });
     closeButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
     dialog.addEventListener("close", () => { if (!dialog.open) restoreForm(); });
+
+    // Keep #contacto as a regular link to all contact methods. A demo link from
+    // another page opens the same dialog and falls back to the inline form.
+    if (window.location.hash === "#solicitar-demo" && openDemo()) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
   }
 })();

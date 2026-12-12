@@ -289,6 +289,11 @@ async function sendWebhook(lead) {
   });
 
   if (!response.ok) throw new DeliveryError("webhook", response.status);
+  // Apps Script can report rejection as HTTP 200 with { ok: false }.
+  if (response.headers?.get("content-type")?.includes("application/json")) {
+    const result = await response.json();
+    if (result?.ok === false) throw new DeliveryError("webhook", response.status);
+  }
   return { ok: true };
 }
 
@@ -306,14 +311,21 @@ module.exports = async function handler(req, res) {
   const requestId = randomUUID();
   const startedAt = Date.now();
   res.setHeader("X-Request-Id", requestId);
+  const hasDeliveryChannel = Boolean(process.env.RESEND_API_KEY || process.env.LEADS_WEBHOOK_URL);
 
+  // Check deployment configuration without sending a message or exposing providers.
+  if (req.method === "HEAD") {
+    res.setHeader("Cache-Control", "no-store");
+    res.statusCode = hasDeliveryChannel ? 204 : 503;
+    return res.end();
+  }
   if (req.method === "OPTIONS") {
-    res.setHeader("Allow", "POST, OPTIONS");
+    res.setHeader("Allow", "POST, HEAD, OPTIONS");
     return sendJson(res, 204, {});
   }
 
   if (req.method !== "POST") {
-    res.setHeader("Allow", "POST, OPTIONS");
+    res.setHeader("Allow", "POST, HEAD, OPTIONS");
     return sendJson(res, 405, { message: "Método no permitido." });
   }
 
@@ -342,10 +354,7 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 400, { message: validationError.message });
     }
 
-    const hasEmail = Boolean(process.env.RESEND_API_KEY);
-    const hasWebhook = Boolean(process.env.LEADS_WEBHOOK_URL);
-
-    if (!hasEmail && !hasWebhook) {
+    if (!hasDeliveryChannel) {
       throw new RequestError(
         503,
         "delivery_not_configured",
@@ -382,7 +391,8 @@ module.exports = async function handler(req, res) {
       system: lead.sistema,
     });
     return sendJson(res, 200, {
-      message: "Listo. Recibimos tu solicitud y te contactaremos pronto.",
+      accepted: true,
+      message: "Recibimos tu solicitud. Te contactaremos para acordar el horario de la demo.",
     });
   } catch (error) {
     const isRequestError = error instanceof RequestError;

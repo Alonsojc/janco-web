@@ -131,6 +131,8 @@
 .home-redesign .learn-link { color: #101942; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .home-redesign .benefits-hero { background: #19253e; }
 .home-redesign .sales-proof { background: #f1f3ef; border-color: #dce1dc; }
+.proof-copy .hero-actions { align-items: center; gap: 22px; margin-top: 24px; }
+.proof-copy .hero-actions .learn-link { margin: 0; }
 .home-redesign .demo-route span { background: #19253e; }
 .home-redesign .demo-route article, .home-redesign .package-card, .home-redesign .resource-card { border-color: #dce2e0; box-shadow: none; }
 .home-redesign .package-card.featured { border-color: #7d9b8e; box-shadow: none; }
@@ -140,7 +142,9 @@
 .home-redesign .home-footer { background: #f1f3ef; }
 .demo-dialog { background: #f9f8f5; border: 1px solid #e0e3df; border-radius: 16px; box-shadow: 0 22px 100px #0e173a30; color: #101942; max-height: calc(100dvh - 40px); max-width: min(650px, calc(100% - 32px)); padding: 0; width: 100%; }
 .demo-dialog::backdrop { backdrop-filter: blur(5px); background: #10192d77; }
-.demo-dialog-content { padding: 44px; position: relative; }
+.demo-dialog-content { padding: 36px 42px 24px; position: relative; }
+.demo-dialog[open] { overscroll-behavior: contain; }
+html:has(.demo-dialog[open]) { overflow: hidden; }
 .demo-dialog .new-eyebrow { font-size: 11px; letter-spacing: 2px; margin-bottom: 14px; }
 .demo-dialog h2 { color: #101942; font-size: 36px; letter-spacing: -1.25px; line-height: 1.1; margin: 0 0 17px; }
 .demo-dialog-intro { color: #5d6a7d; font-size: 15px; line-height: 1.65; margin: 0 0 12px; }
@@ -250,10 +254,12 @@
   .connected-story p { font-size: 15px; line-height: 24px; margin-bottom: 15px; }
   .connected-story a { font-size: 12px; }
   .demo-dialog { border-radius: 12px; max-height: calc(100dvh - 24px); max-width: calc(100% - 24px); }
-  .demo-dialog-content { padding: 43px 24px 27px; }
+  .demo-dialog-content { padding: 35px 21px 18px; }
   .demo-dialog .new-eyebrow { font-size: 9px; }
   .demo-dialog h2 { font-size: 29px; }
   .demo-dialog-intro { font-size: 14px; }
+  .demo-dialog .contact-form { gap: 12px; padding-top: 8px; }
+  .proof-copy .hero-actions { justify-content: center; }
   .demo-dialog input:not([type="checkbox"]), .demo-dialog textarea { font-size: 16px; }
 }
 @media (max-width: 380px) {
@@ -273,8 +279,7 @@
   .home-redesign .contact-form button .icon { flex-shrink: 0; }
 }
 @media (max-width: 820px) {
-  .home-redesign.journey-visible .floating-whatsapp:not(:focus-visible),
-  .home-redesign.journey-visible .privacy-settings-button:not(:focus-visible) {
+  .home-redesign.journey-visible .floating-whatsapp:not(:focus-visible) {
     opacity: 0;
     pointer-events: none;
     visibility: hidden;
