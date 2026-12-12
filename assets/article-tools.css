@@ -17,3 +17,32 @@
 .article-steps { padding-left: 24px; line-height: 1.8; }
 .article-steps li + li { margin-top: 14px; }
 .article-updated { font-size: .9rem; color: #506273; }
+
+/* Match the example to the existing guide tables, including the initial static values. */
+.payment-example {
+  padding: clamp(18px, 3vw, 32px);
+  font-variant-numeric: tabular-nums;
+  scroll-margin-top: 12px;
+}
+.payment-example h2 { color: var(--navy); font-size: clamp(1.35rem, 2vw, 1.7rem); margin: 0; }
+.payment-example p { font-size: 0.96rem; line-height: 1.5; margin: 10px 0 0; }
+.payment-controls { margin: 18px 0 4px; }
+.payment-controls label { align-items: center; cursor: pointer; display: flex; gap: 9px; font-size: 0.95rem; font-weight: 650; }
+.payment-controls output { color: var(--navy); font-size: 1.25rem; font-weight: 800; margin-left: auto; }
+.payment-controls input { accent-color: var(--navy); cursor: pointer; margin: 0; }
+.payment-controls input[type="range"] { display: block; height: 34px; width: 100%; }
+.payment-controls input[type="checkbox"] { flex: none; height: 20px; width: 20px; }
+.payment-controls input:focus-visible { outline: 3px solid #0077a8; outline-offset: 3px; }
+#payment-range { color: #526076; display: flex; font-size: 0.79rem; justify-content: space-between; margin: -2px 0 17px; }
+.payment-example table { border-collapse: collapse; font-size: 0.95rem; margin: 20px 0 0; text-align: right; width: 100%; }
+.payment-example :is(th, td) { border-bottom: 1px solid #d7e0e8; padding: 10px 6px; }
+.payment-example th:first-child { text-align: left; }
+.payment-example thead { color: #506273; font-size: 0.82rem; }
+.payment-example tfoot { background: #edf4f8; color: #123b50; font-weight: 800; }
+.payment-example [data-payment-note] { color: #174f41; font-weight: 600; min-height: 3em; margin-top: 16px; }
+.payment-example .learn-link, .article-note a { color: var(--navy); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.payment-example .learn-link { margin-top: 12px; }
+@media (max-width: 420px) {
+  .payment-example table, .payment-controls label { font-size: 0.86rem; }
+  .payment-example :is(th, td) { padding-inline: 3px; }
+}

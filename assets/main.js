@@ -118,7 +118,7 @@ const applyAnalyticsConsent = (analytics, { persist = true } = {}) => {
 
 const readStoredAttribution = () => {
   try {
-    return JSON.parse(window.sessionStorage.getItem(ATTRIBUTION_STORAGE_KEY) || "{}");
+    return JSON.parse(window.sessionStorage.getItem(ATTRIBUTION_STORAGE_KEY) || "{}") || {};
   } catch {
     return {};
   }
@@ -127,38 +127,24 @@ const readStoredAttribution = () => {
 const captureAttribution = () => {
   const params = new URLSearchParams(window.location.search);
   const current = Object.fromEntries(
-    UTM_KEYS.map((key) => [key, params.get(key) || ""]).filter(([, value]) => value),
+    UTM_KEYS.map((key) => [key, (params.get(key) || "").trim().slice(0, 100)]).filter(([, value]) => value),
   );
-  const stored = readStoredAttribution();
-  const attribution = Object.keys(current).length
-    ? {
-        ...stored,
-        ...current,
-        landing_page: stored.landing_page || window.location.href,
-      }
-    : stored;
-
-  if (Object.keys(current).length) {
-    try {
-      window.sessionStorage.setItem(ATTRIBUTION_STORAGE_KEY, JSON.stringify(attribution));
-    } catch {
-      // La medición sigue funcionando aunque el navegador bloquee sessionStorage.
-    }
+  if (!Object.keys(current).length) return readStoredAttribution();
+  try {
+    window.sessionStorage.setItem(ATTRIBUTION_STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    // La medición sigue funcionando aunque el navegador bloquee sessionStorage.
   }
-
-  return attribution;
+  return current;
 };
 
-captureAttribution();
+const attribution = captureAttribution();
 
-const getCampaignParameters = () => {
-  const campaign = readStoredAttribution();
-  return {
-    ...(campaign.utm_source ? { campaign_source: campaign.utm_source } : {}),
-    ...(campaign.utm_medium ? { campaign_medium: campaign.utm_medium } : {}),
-    ...(campaign.utm_campaign ? { campaign_name: campaign.utm_campaign } : {}),
-  };
-};
+const getCampaignParameters = () => ({
+  ...(attribution.utm_source ? { campaign_source: attribution.utm_source } : {}),
+  ...(attribution.utm_medium ? { campaign_medium: attribution.utm_medium } : {}),
+  ...(attribution.utm_campaign ? { campaign_name: attribution.utm_campaign } : {}),
+});
 
 const trackEvent = (eventName, parameters = {}) => {
   if (analyticsConsent !== ANALYTICS_GRANTED) return;
@@ -179,13 +165,14 @@ const trackSystemViewOnce = () => {
 
 const getLinkLocation = (link) => {
   if (link.classList.contains("floating-whatsapp")) return "floating_whatsapp";
+  if (link.closest("[data-demo-dialog]")) return "demo_dialog";
   const section = link.closest("header, section, footer");
   if (!section) return "page";
   return section.id || section.classList[0] || section.tagName.toLowerCase();
 };
 
 window.jancoAnalytics = {
-  getAttribution: readStoredAttribution,
+  getAttribution: () => attribution,
   hasConsent: () => analyticsConsent === ANALYTICS_GRANTED,
   track: trackEvent,
 };
@@ -205,12 +192,12 @@ cookieConsent.innerHTML = `
   <div class="privacy-preferences-card">
     <div class="privacy-preferences-copy">
       <strong id="privacy-preferences-title">Tu privacidad</strong>
-      <p>Usamos cookies de medición de Google Analytics para entender qué contenidos y recorridos son útiles y mejorar el sitio. Puedes aceptar o rechazar; el sitio funciona igual. <a href="/privacidad">Consulta el aviso de privacidad</a>.</p>
+      <p>Las cookies de Google Analytics nos ayudan a mejorar el sitio. Puedes rechazarlas y usar todas las funciones. <a href="/privacidad">Aviso de privacidad</a>.</p>
       <span data-cookie-consent-status aria-live="polite"></span>
     </div>
     <div class="privacy-preferences-actions">
       <button class="btn btn-secondary" type="button" data-cookie-reject>Rechazar</button>
-      <button class="btn btn-primary" type="button" data-cookie-accept>Aceptar medición</button>
+      <button class="btn btn-primary" type="button" data-cookie-accept>Aceptar</button>
     </div>
   </div>
 `;
@@ -220,22 +207,24 @@ cookieSettingsButton.className = "privacy-settings-button";
 cookieSettingsButton.type = "button";
 cookieSettingsButton.textContent = "Preferencias de cookies";
 cookieSettingsButton.setAttribute("aria-controls", "privacy-preferences-panel");
-cookieSettingsButton.setAttribute("aria-expanded", "false");
+cookieSettingsButton.setAttribute("aria-expanded", String(!cookieConsent.hidden));
 cookieConsent.id = "privacy-preferences-panel";
 
-document.body.append(cookieConsent, cookieSettingsButton);
+document.body.append(cookieConsent);
+const footerLinks = document.querySelector('.site-footer nav[aria-label="Legal"], .site-footer .footer-links');
+(footerLinks || document.querySelector(".site-footer") || document.body).append(cookieSettingsButton);
 
 const cookieStatus = cookieConsent.querySelector("[data-cookie-consent-status]");
 const updateCookieStatus = () => {
   if (!cookieStatus) return;
   cookieStatus.textContent = analyticsConsent
-    ? `Elección actual: medición ${analyticsConsent === ANALYTICS_GRANTED ? "aceptada" : "rechazada"}.`
-    : "Aún no has elegido.";
+    ? `Medición ${analyticsConsent === ANALYTICS_GRANTED ? "aceptada" : "rechazada"}.`
+    : "";
 };
 const closeCookieConsent = () => {
   cookieConsent.hidden = true;
   cookieSettingsButton.setAttribute("aria-expanded", "false");
-  cookieSettingsButton.focus();
+  if (cookieSettingsButton.dataset.reopened) cookieSettingsButton.focus({ preventScroll: true });
 };
 
 cookieConsent.querySelector("[data-cookie-accept]").addEventListener("click", () => {
@@ -251,6 +240,7 @@ cookieConsent.querySelector("[data-cookie-reject]").addEventListener("click", ()
 });
 
 cookieSettingsButton.addEventListener("click", () => {
+  cookieSettingsButton.dataset.reopened = "true";
   updateCookieStatus();
   cookieConsent.hidden = false;
   cookieSettingsButton.setAttribute("aria-expanded", "true");
@@ -268,10 +258,12 @@ document.addEventListener("click", (event) => {
 
   if (href.includes("wa.me/")) {
     trackEvent("click_whatsapp", { link_location: linkLocation });
+  } else if (href.startsWith("mailto:")) {
+    trackEvent("click_email", { link_location: linkLocation });
   }
 
   const analyticsEvent = link.dataset.analyticsEvent
-    || (link.matches('.btn[href$="#contacto"]') ? "click_demo" : "");
+    || (link.matches('.btn[href="#contacto"], [href="/#solicitar-demo"]') ? "click_demo" : "");
   if (analyticsEvent) {
     trackEvent(analyticsEvent, { link_location: link.dataset.analyticsLocation || linkLocation });
   }
@@ -309,7 +301,32 @@ if (header && menuButton) {
   });
 }
 
+// The form lives on the homepage. Credit the article or product that led to it,
+// excluding external referrers, query strings, fragments and campaign IDs.
+function getDemoPage() {
+  const { origin, pathname, hash } = window.location;
+  if (["#solicitar-demo", "#contacto", "#producto"].includes(hash) && document.referrer) {
+    const from = new URL(document.referrer);
+    if (from.origin === origin && /^\/(recursos|sistemas)\/[a-z0-9-]+$/.test(from.pathname)) {
+      return from.origin + from.pathname;
+    }
+  }
+  return origin + pathname;
+}
+
 if (demoForm) {
+  const sourcePage = getDemoPage();
+  const sourcePath = new URL(sourcePage).pathname;
+  if (sourcePath === "/recursos/software-cobranza-arrendadoras-mexico") {
+    const title = document.querySelector("#demo-dialog-title");
+    const intro = document.querySelector(".demo-dialog-intro");
+    const whatsapp = document.querySelector(".demo-whatsapp");
+    if (title) title.textContent = "Demo de cobranza";
+    if (intro) intro.textContent = "Acordemos un horario para revisar pagos parciales, rentas vencidas y saldos con datos de ejemplo.";
+    if (whatsapp) whatsapp.href = "https://wa.me/524422720445?text=" + encodeURIComponent(
+      "Hola Janco, quiero una demo de cobranza y pagos parciales para mi arrendadora.",
+    );
+  }
   const emailInput = demoForm.querySelector('[name="email"]');
   const phoneInput = demoForm.querySelector('[name="telefono"]');
   const setFormStatus = (state, message) => {
@@ -317,6 +334,14 @@ if (demoForm) {
     formStatus.dataset.state = state;
     formStatus.textContent = message;
   };
+  let started = false;
+  demoForm.addEventListener("input", () => {
+    if (formStatus?.dataset.state !== "loading") setFormStatus("", "");
+    if (!started) {
+      trackEvent("demo_form_start", { source_page: sourcePath });
+      started = true;
+    }
+  });
 
   const clearContactValidation = () => {
     if (emailInput) {
@@ -333,6 +358,7 @@ if (demoForm) {
 
   demoForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitButton?.disabled) return;
     const hasContact = Boolean(emailInput?.value.trim() || phoneInput?.value.trim());
     if (!hasContact) {
       const message = "Déjanos al menos un correo o teléfono para poder contactarte.";
@@ -353,16 +379,19 @@ if (demoForm) {
     const payload = Object.fromEntries(data.entries());
     const storedAttribution = window.jancoAnalytics.getAttribution();
 
-    payload.pagina = window.location.href;
+    payload.pagina = sourcePage;
     ["utm_source", "utm_medium", "utm_campaign"].forEach((key) => {
-      payload[key] = storedAttribution[key] || "";
+      payload[key] = String(storedAttribution[key] || "").slice(0, 100);
     });
 
     setFormStatus("loading", "Enviando solicitud...");
     if (submitButton) submitButton.disabled = true;
 
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 25000);
     try {
-      const response = await fetch("/api/leads", {
+      const response = await fetch(demoForm.action, {
+        signal: controller.signal,
         body: JSON.stringify(payload),
         headers: {
           "Content-Type": "application/json",
@@ -371,23 +400,31 @@ if (demoForm) {
       });
       const result = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
+      if (!response.ok || (result.accepted !== true && !payload.website)) {
         throw new Error(result.message || "No se pudo enviar la solicitud.");
       }
 
-      trackEvent("generate_lead", { system_name: payload.sistema });
+      if (result.accepted === true) {
+        trackEvent("generate_lead", { system_name: payload.sistema, source_page: sourcePath });
+      }
       demoForm.reset();
+      started = false;
+      demoForm.querySelector(".demo-details")?.removeAttribute("open");
       setFormStatus("success", result.message || "Listo. Recibimos tu solicitud y te contactaremos pronto.");
+      formStatus?.focus();
     } catch (error) {
-      trackEvent("form_submit_error", { error_type: "delivery" });
-      setFormStatus(
-        "error",
-        `${error.message} También puedes escribirnos por WhatsApp al +52 442 272 0445.`,
-      );
+      trackEvent("form_submit_error", { error_type: "delivery", source_page: sourcePath });
+      const message = error instanceof TypeError || controller.signal.aborted
+        ? "No pudimos confirmar el envío. Revisa tu conexión o escríbenos por WhatsApp."
+        : error.message;
+      setFormStatus("error", message);
+      formStatus?.focus();
     } finally {
+      window.clearTimeout(timeout);
       if (submitButton) submitButton.disabled = false;
     }
   });
+  demoForm.hidden = false;
 }
 
 if (demoForm && "IntersectionObserver" in window) {

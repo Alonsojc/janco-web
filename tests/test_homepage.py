@@ -1,8 +1,10 @@
 """Protect navigation and the real lead form while the homepage design evolves."""
 from collections import Counter
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import unittest
+from urllib.parse import urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,6 +17,7 @@ class Page(HTMLParser):
         self.current_form = None
         self.tabs = []
         self.references = []
+        self.links = []
 
     def handle_starttag(self, tag, pairs):
         attrs = dict(pairs)
@@ -22,6 +25,8 @@ class Page(HTMLParser):
             self.ids.append(attrs['id'])
         if tag == 'a' and attrs.get('href', '').startswith('#'):
             self.anchors.append(attrs['href'][1:])
+        if tag == 'a' and 'href' in attrs:
+            self.links.append(attrs['href'])
         if tag == 'form':
             self.current_form = {'attrs': attrs, 'fields': []}
             self.forms.append(self.current_form)
@@ -59,6 +64,10 @@ class HomePageContract(unittest.TestCase):
         self.assertEqual(fields['privacidad'].get('value'), 'acepto')
         self.assertIn('required', fields['privacidad'])
         self.assertIn('required', fields['nombre'])
+        for optional in ('email', 'telefono', 'empresa', 'mensaje'):
+            self.assertNotIn('required', fields[optional])
+        self.assertEqual(forms[0]['attrs']['method'], 'post')
+        self.assertEqual(forms[0]['attrs']['action'], '/api/leads')
         self.assertEqual(fields['website'].get('tabindex'), '-1')
 
     def test_journey_tabs_have_a_valid_single_initial_selection(self):
@@ -71,6 +80,25 @@ class HomePageContract(unittest.TestCase):
         for reference in self.page.references:
             with self.subTest(asset=reference):
                 self.assertTrue((ROOT / reference.lstrip('/')).is_file(), reference)
+
+    def test_demo_and_example_links_across_published_pages(self):
+        pages = {'/': self.page}
+        for route in json.loads((ROOT / 'vercel.json').read_text())['rewrites']:
+            page = Page()
+            page.feed((ROOT / route['destination'].lstrip('/')).read_text(encoding='utf-8'))
+            pages[route['source']] = page
+            self.assertIn('/#solicitar-demo', page.links, route['source'])
+
+        self.assertIn('solicitar-demo', self.page.ids)
+        self.assertIn('simulador', pages['/recursos/software-cobranza-arrendadoras-mexico'].ids)
+        for route, page in pages.items():
+            with self.subTest(route=route):
+                for link in page.links:
+                    url = urlsplit(urljoin('https://janco.tech' + route, link))
+                    if url.hostname != 'janco.tech' or not url.fragment:
+                        continue
+                    self.assertIn(url.path, pages, link)
+                    self.assertIn(url.fragment, pages[url.path].ids, link)
 
 if __name__ == '__main__':
     unittest.main()
