@@ -92,6 +92,19 @@ class HomePageContract(unittest.TestCase):
         self.assertFalse((ROOT / 'demo.html').exists())
         self.assertFalse((ROOT / 'assets/demo').exists())
 
+    def test_private_demo_does_not_inherit_marketing_tracker_permissions(self):
+        rules = json.loads((ROOT / 'vercel.json').read_text())['headers']
+        effective = {}
+        for rule in rules:
+            if rule['source'] in ('/(.*)', '/demo/:path*'):
+                effective.update({h['key']: h['value'] for h in rule['headers']})
+        csp = effective['Content-Security-Policy'].split('; ')
+        for directive in ("default-src 'none'", "script-src 'self'", "connect-src 'self'",
+                          "form-action 'none'", "frame-ancestors 'none'", "base-uri 'none'"):
+            self.assertIn(directive, csp)
+        self.assertNotIn('https:', effective['Content-Security-Policy'])
+        self.assertEqual(effective['Referrer-Policy'], 'no-referrer')
+
     def test_demo_and_example_links_across_published_pages(self):
         pages = {'/': self.page}
         routes = json.loads((ROOT / 'vercel.json').read_text())['rewrites']
