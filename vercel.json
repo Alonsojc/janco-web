@@ -110,6 +110,14 @@
   ],
   "rewrites": [
     {
+      "source": "/demo",
+      "destination": "https://janco-demo.vercel.app/api/demo?resource=demo"
+    },
+    {
+      "source": "/demo/:resource",
+      "destination": "https://janco-demo.vercel.app/api/demo?resource=:resource"
+    },
+    {
       "source": "/sistemas/arrendamiento-puro",
       "destination": "/sistemas/arrendamiento-puro.html"
     },

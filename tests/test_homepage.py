@@ -81,9 +81,23 @@ class HomePageContract(unittest.TestCase):
             with self.subTest(asset=reference):
                 self.assertTrue((ROOT / reference.lstrip('/')).is_file(), reference)
 
+    def test_private_demo_is_proxied_only_on_its_two_routes(self):
+        routes = json.loads((ROOT / 'vercel.json').read_text())['rewrites']
+        external = {route['source']: route['destination'] for route in routes
+                    if urlsplit(route['destination']).netloc}
+        self.assertEqual(external, {
+            '/demo': 'https://janco-demo.vercel.app/api/demo?resource=demo',
+            '/demo/:resource': 'https://janco-demo.vercel.app/api/demo?resource=:resource',
+        })
+        self.assertFalse((ROOT / 'demo.html').exists())
+        self.assertFalse((ROOT / 'assets/demo').exists())
+
     def test_demo_and_example_links_across_published_pages(self):
         pages = {'/': self.page}
-        for route in json.loads((ROOT / 'vercel.json').read_text())['rewrites']:
+        routes = json.loads((ROOT / 'vercel.json').read_text())['rewrites']
+        for route in routes:
+            if route['source'] in ('/demo', '/demo/:resource'):
+                continue  # The private demo is handled by its own project.
             page = Page()
             page.feed((ROOT / route['destination'].lstrip('/')).read_text(encoding='utf-8'))
             pages[route['source']] = page
